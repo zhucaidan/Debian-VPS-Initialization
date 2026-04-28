@@ -35,9 +35,12 @@ printf "[Time]\nNTP=pool.ntp.org\nFallbackNTP=0.debian.pool.ntp.org 1.debian.poo
 systemctl restart systemd-timesyncd || true
 
 echo ">>> 5. 开启 TCP BBR (解决 Debian 13 不自动启动问题)..."
-# 移除旧的 sysctl 配置防止冲突
-sed -i '/net.core.default_qdisc/d' /etc/sysctl.conf
-sed -i '/net.ipv4.tcp_congestion_control/d' /etc/sysctl.conf
+
+# 添加判断：如果 /etc/sysctl.conf 存在才执行 sed 替换，避免文件不存在导致脚本中断
+if [ -f /etc/sysctl.conf ]; then
+    sed -i '/net.core.default_qdisc/d' /etc/sysctl.conf
+    sed -i '/net.ipv4.tcp_congestion_control/d' /etc/sysctl.conf
+fi
 
 # 使用高优先级独立文件
 cat > /etc/sysctl.d/99-z-custom.conf << 'INNER'
@@ -47,6 +50,9 @@ INNER
 
 # 强制内核启动时加载 bbr 模块
 echo "tcp_bbr" > /etc/modules-load.d/bbr.conf
+
+# 提前手动加载模块，防止当前环境未加载导致下一步 sysctl 应用失败
+modprobe tcp_bbr || true
 
 # 立即应用配置
 sysctl -p /etc/sysctl.d/99-z-custom.conf
